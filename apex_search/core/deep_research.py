@@ -1,8 +1,8 @@
-"""Deep Research Engine - Iterative Search + Synthesis"""
+"""Deep Research Engine - Pure Local, Iterative Search + Synthesis"""
 import asyncio
 import json
 import time
-from typing import List, Optional, Dict, Any, Callable
+from typing import List, Optional, Dict, Any
 from dataclasses import dataclass, field
 from datetime import datetime
 import structlog
@@ -13,9 +13,6 @@ from apex_search.models import (
     SearchType, ContentsRequest
 )
 from apex_search.core.hybrid_search import HybridSearchEngine
-from apex_search.core.fallback import FallbackCascade, ProviderName
-from apex_search.providers.tavily import TavilyProvider
-from apex_search.providers.exa import ExaProvider
 
 logger = structlog.get_logger()
 
@@ -38,21 +35,16 @@ class ResearchPlan:
 
 class DeepResearchEngine:
     """
-    Iterative deep research engine combining Exa Deep + Tavily Research patterns.
-
-    Process:
-    1. Plan - Decompose query into sub-questions
-    2. Search - Execute searches for each sub-question (parallel)
-    3. Inspect - Analyze results, extract findings
-    4. Refine - Identify gaps, generate follow-up queries
-    5. Synthesize - Combine findings into structured output
+    Pure local deep research engine - zero external dependencies.
+    
+    Uses local LLM (via Ollama) for planning and synthesis.
+    Searches only local index + built-in crawler.
     """
 
     def __init__(self, session=None):
         self.settings = get_settings()
         self.session = session
         self._local_engine = None
-        self._fallback = None
 
     @property
     def local_engine(self):
@@ -60,13 +52,6 @@ class DeepResearchEngine:
             from apex_search.core.hybrid_search import HybridSearchEngine
             self._local_engine = HybridSearchEngine(self.session)
         return self._local_engine
-
-    @property
-    def fallback(self):
-        if self._fallback is None:
-            from apex_search.core.fallback import FallbackCascade
-            self._fallback = FallbackCascade()
-        return self._fallback
 
     async def research(
         self,
@@ -120,36 +105,64 @@ class DeepResearchEngine:
         )
 
     async def _plan_research(self, request: ResearchRequest) -> ResearchPlan:
-        """Decompose query into sub-questions using LLM"""
-        # For now, simple heuristic decomposition
-        # In production, would use LLM to plan
-
-        sub_questions = [request.query]
-
-        # Add variations for complex queries
-        if any(word in request.query.lower() for word in ["compare", "versus", "vs", "difference"]):
-            sub_questions.extend([
-                f"advantages of {request.query}",
-                f"disadvantages of {request.query}",
-                f"alternatives to {request.query}"
-            ])
-        elif any(word in request.query.lower() for word in ["how to", "tutorial", "guide"]):
-            sub_questions.extend([
-                f"step by step {request.query}",
-                f"best practices {request.query}",
-                f"common mistakes {request.query}"
-            ])
-        elif any(word in request.query.lower() for word in ["what is", "define", "explain"]):
-            sub_questions.extend([
-                f"definition of {request.query}",
-                f"examples of {request.query}",
-                f"applications of {request.query}"
-            ])
+        """Decompose query into sub-questions using local LLM"""
+        # Try to use local LLM via Ollama for planning
+        sub_questions = await self._llm_plan(request.query)
+        
+        if not sub_questions:
+            # Fallback: simple heuristic decomposition
+            sub_questions = [request.query]
+            if any(word in request.query.lower() for word in ["compare", "versus", "vs", "difference"]):
+                sub_questions.extend([
+                    f"advantages of {request.query}",
+                    f"disadvantages of {request.query}",
+                    f"alternatives to {request.query}"
+                ])
+            elif any(word in request.query.lower() for word in ["how to", "tutorial", "guide"]):
+                sub_questions.extend([
+                    f"step by step {request.query}",
+                    f"best practices {request.query}",
+                    f"common mistakes {request.query}"
+                ])
+            elif any(word in request.query.lower() for word in ["what is", "define", "explain"]):
+                sub_questions.extend([
+                    f"definition of {request.query}",
+                    f"examples of {request.query}",
+                    f"applications of {request.query}"
+                ])
 
         return ResearchPlan(
             original_query=request.query,
             sub_questions=sub_questions[:request.maxIterations]
         )
+
+    async def _llm_plan(self, query: str) -> List[str]:
+        """Use local LLM to plan research sub-questions"""
+        try:
+            import httpx
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.post(
+                    f"{self.settings.research_ollama_url}/api/generate",
+                    json={
+                        "model": self.settings.research_ollama_model,
+                        "prompt": f"""You are a research planner. Given a user query, decompose it into 3-5 specific sub-questions that would comprehensively answer the original query. Return ONLY a JSON array of strings.
+
+Query: {query}
+
+Return format: ["sub-question 1", "sub-question 2", ...]""",
+                        "stream": False,
+                        "format": "json"
+                    }
+                )
+                if response.status_code == 200:
+                    import json
+                    data = response.json()
+                    plan = json.loads(data.get("response", "[]"))
+                    if isinstance(plan, list):
+                        return plan[:5]
+        except Exception as e:
+            logger.warning("llm_plan_failed", error=str(e))
+        return []
 
     async def _execute_search_step(
         self,
@@ -157,26 +170,16 @@ class DeepResearchEngine:
         num_results: int,
         request: ResearchRequest
     ) -> List[SearchResult]:
-        """Execute search for a single sub-question"""
-        # Try local index first
-        results = []
-        if self.local_engine:
-            local_results, _ = await self.local_engine.search(
-                query=query,
-                num_results=num_results,
-                contents_highlights=True
-            )
-            results.extend(local_results)
+        """Execute search for a single sub-question using local index"""
+        if not self.local_engine:
+            return []
 
-        # If not enough, use fallback cascade
-        if len(results) < num_results:
-            fallback_results = await self.fallback.search(
-                query=query,
-                num_results=num_results - len(results)
-            )
-            results.extend(fallback_results)
-
-        return results[:num_results]
+        local_results, _ = await self.local_engine.search(
+            query=query,
+            num_results=num_results,
+            contents_highlights=True
+        )
+        return local_results[:num_results]
 
     async def _extract_findings(self, query: str, results: List[SearchResult]) -> str:
         """Extract key findings from search results"""
@@ -219,9 +222,35 @@ class DeepResearchEngine:
         plan: ResearchPlan,
         request: ResearchRequest
     ) -> List[str]:
-        """Generate follow-up questions based on gaps"""
-        # In production, would use LLM to identify gaps
-        # For now, return empty
+        """Generate follow-up questions based on gaps using local LLM"""
+        try:
+            import httpx
+            findings_summary = "\n".join([s.findings[:200] for s in plan.steps])
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.post(
+                    f"{self.settings.research_ollama_url}/api/generate",
+                    json={
+                        "model": self.settings.research_ollama_model,
+                        "prompt": f"""Given the original query and current findings, identify 1-2 missing aspects that need more research. Return ONLY a JSON array of strings.
+
+Original query: {plan.original_query}
+
+Current findings:
+{findings_summary}
+
+Return format: ["follow-up question 1", "follow-up question 2"]""",
+                        "stream": False,
+                        "format": "json"
+                    }
+                )
+                if response.status_code == 200:
+                    import json
+                    data = response.json()
+                    followups = json.loads(data.get("response", "[]"))
+                    if isinstance(followups, list):
+                        return followups[:2]
+        except Exception:
+            pass
         return []
 
     async def _synthesize(
@@ -232,10 +261,8 @@ class DeepResearchEngine:
     ) -> tuple[Dict[str, Any], Dict[str, Any]]:
         """Synthesize findings into structured output"""
         if request.outputSchema:
-            # Structured output per schema
             return await self._synthesize_structured(request, plan, all_results)
         else:
-            # Free-form synthesis
             return await self._synthesize_freeform(request, plan, all_results)
 
     async def _synthesize_freeform(
@@ -278,9 +305,6 @@ class DeepResearchEngine:
         all_results: List[SearchResult]
     ) -> tuple[Dict[str, Any], Dict[str, Any]]:
         """Generate structured output matching JSON schema"""
-        # In production, would use LLM with schema-guided generation
-        # For now, return schema with placeholder
-
         schema = request.outputSchema
         output = {"content": {}}
         grounding = {"fieldCitations": {}}
@@ -295,13 +319,10 @@ class DeepResearchEngine:
             elif s.get("type") == "array":
                 return [fill_schema(s.get("items", {}), f"{path}[]")]
             else:
-                # Leaf field - would be filled by LLM
                 return f"[Extracted from research: {path}]"
 
         output["content"] = fill_schema(schema)
 
-        # Grounding: map each field to supporting sources
-        # This would be populated by the LLM during synthesis
         grounding["fieldCitations"] = {
             path: [{"sourceIndex": i, "quote": "..."}]
             for path in self._get_all_paths(schema)

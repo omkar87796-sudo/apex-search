@@ -35,25 +35,6 @@ services:
       timeout: 5s
       retries: 5
 
-  # SearXNG meta-search engine
-  searxng:
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile.searxng
-    environment:
-      SEARXNG_SETTINGS_PATH: /etc/searxng/settings.yml
-    ports:
-      - "8080:8080"
-    volumes:
-      - searxng_data:/etc/searxng
-    depends_on:
-      - redis
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/healthz"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-
   # Apex Search Gateway
   gateway:
     build:
@@ -62,18 +43,15 @@ services:
     environment:
       APEX_DATABASE_URL: postgresql+asyncpg://apex:apex@postgres:5432/apex
       APEX_REDIS_URL: redis://redis:6379/0
-      APEX_SEARXNG_URL: http://searxng:8080
       APEX_SIGNING_KEY: ${APEX_SIGNING_KEY:-change-me-in-production}
       APEX_EMBED_MODEL: jinaai/jina-colbert-v2
       APEX_RERANK_MODEL: cross-encoder/ms-marco-MiniLM-L6-v2
       APEX_CLIP_MODEL: openai/clip-vit-base-patch32
       APEX_DEVICE: auto
       APEX_LOG_LEVEL: INFO
-      # Optional API keys for fallback providers
-      APEX_TAVILY_KEY: ${TAVILY_API_KEY:-}
-      APEX_EXA_KEY: ${EXA_API_KEY:-}
-      APEX_JINA_KEY: ${JINA_API_KEY:-}
-      APEX_PROXIFY_URL: ${PROXIFY_URL:-}
+      APEX_RESEARCH_LLM_BACKEND: ollama
+      APEX_RESEARCH_OLLAMA_URL: http://ollama:11434
+      APEX_RESEARCH_OLLAMA_MODEL: llama3.2:3b
     ports:
       - "8000:8000"
     depends_on:
@@ -81,7 +59,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      searxng:
+      ollama:
         condition: service_healthy
     volumes:
       - index_data:/data/index
@@ -117,6 +95,26 @@ services:
         reservations:
           memory: 1G
 
+  # Ollama for local LLM (deep research planning/synthesis)
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama_data:/root/.ollama
+    ports:
+      - "11434:11434"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 10 && ollama pull llama3.2:3b && wait"]
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 2G
+
   # Prometheus for metrics
   prometheus:
     image: prom/prometheus:latest
@@ -150,8 +148,8 @@ services:
 volumes:
   postgres_data:
   redis_data:
-  searxng_data:
   index_data:
+  ollama_data:
   prometheus_data:
   grafana_data:
 

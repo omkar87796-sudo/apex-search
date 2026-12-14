@@ -1,4 +1,4 @@
-"""Search API Routes - Exa-compatible"""
+"""Search API Routes - Exa-compatible, Pure Local"""
 import time
 import uuid
 from typing import List, Optional
@@ -11,7 +11,7 @@ from apex_search.models import (
     SearchType, SearchCategory, HealthResponse
 )
 from apex_search.core.hybrid_search import HybridSearchEngine, search_similar
-from apex_search.core.fallback import FallbackCascade
+from apex_search.core.fallback import LocalSearchEngine
 from apex_search.core.citation import CitationService
 from apex_search.core.database import get_session
 
@@ -22,8 +22,8 @@ def get_engine(session: AsyncSession = Depends(get_session)) -> HybridSearchEngi
     return HybridSearchEngine(session)
 
 
-def get_cascade() -> FallbackCascade:
-    return FallbackCascade()
+def get_local_engine(session: AsyncSession = Depends(get_session)) -> LocalSearchEngine:
+    return LocalSearchEngine(session)
 
 
 @router.post("/search", response_model=SearchResponse)
@@ -31,13 +31,11 @@ async def search(
     request: SearchRequest,
     http_request: Request,
     engine: HybridSearchEngine = Depends(get_engine),
-    cascade: FallbackCascade = Depends(get_cascade),
+    local_engine: LocalSearchEngine = Depends(get_local_engine),
 ):
-    """Exa-compatible search endpoint"""
+    """Exa-compatible search endpoint - Pure local"""
     start_time = time.time()
     request_id = str(uuid.uuid4())
-
-    settings = get_settings()
 
     # Determine search type
     search_type = request.type
@@ -67,8 +65,8 @@ async def search(
         grounding = research_result.grounding
         resolved_type = search_type.value
     else:
-        # Standard search: local + fallback
-        local_results, metadata = await engine.search(
+        # Standard search: pure local
+        results, metadata = await local_engine.search(
             query=request.query,
             search_type=search_type,
             num_results=request.numResults,
@@ -81,16 +79,6 @@ async def search(
             contents_max_chars=request.contents.maxCharacters or 4000,
         )
 
-        # If not enough results, use fallback cascade
-        if len(local_results) < request.numResults and settings.fallback_enabled:
-            fallback_results = await cascade.search(
-                query=request.query,
-                num_results=request.numResults - len(local_results),
-                search_type=search_type,
-            )
-            local_results.extend(fallback_results)
-
-        results = local_results[:request.numResults]
         output = None
         grounding = None
         resolved_type = search_type.value
@@ -104,7 +92,7 @@ async def search(
         output=output,
         grounding=grounding,
         latencyMs=latency_ms,
-        provider="apex"
+        provider="apex-local"
     )
 
 
@@ -136,7 +124,7 @@ async def find_similar(
         resolvedSearchType="findSimilar",
         results=results[:request.numResults],
         latencyMs=latency_ms,
-        provider="apex"
+        provider="apex-local"
     )
 
 
@@ -149,8 +137,5 @@ async def health():
         version=settings.app_version,
         providers={
             "local": "enabled",
-            "searxng": "enabled" if settings.searxng_enabled else "disabled",
-            "tavily": "enabled" if settings.tavily_enabled else "disabled",
-            "exa": "enabled" if settings.exa_enabled else "disabled",
         }
     )

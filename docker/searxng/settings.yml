@@ -1,0 +1,91 @@
+# SearXNG Settings for Apex Search
+general:
+  debug: false
+  instance_name: "Apex Search SearXNG"
+  contact_url: "https://github.com/yourorg/apex-search"
+  enable_metrics: true
+
+search:
+  safe_search: 1
+  autocomplete: "duckduckgo"
+  default_lang: "en"
+  max_page: 10
+
+  # Engine configuration - prioritize reliable engines
+  engines:
+    - name: duckduckgo
+      engine: duckduckgo
+      shortcut: d
+      use_request_args: true
+      disabled: false
+      weight: 10
+    - name: brave
+      engine: brave
+      shortcut: b
+      use_request_args: true
+      disabled: false
+      weight: 9
+    - name: bing
+      engine: bing
+      shortcut: bi
+      use_request_args: true
+      disabled: false
+      weight: 8
+    - name: startpage
+      engine: startpage
+      shortcut: sp
+      use_request_args: true
+      disabled: false
+      weight: 7
+    - name: qwant
+      engine: qwant
+      shortcut: q
+      use_request_args: true
+      disabled: false
+      weight: 6
+    - name: searxng
+      engine: searxng
+      shortcut: sx
+      use_request_args: true
+      disabled: false
+      weight: 5
+    - name: wikipedia
+      engine: wikipedia
+      shortcut: w
+      use_request_args: true
+      disabled: false
+      weight: 8
+    - name: github
+      engine: github
+      shortcut: gh
+      use_request_args: true
+      disabled: false
+      weight: 7
+    - name: arxiv
+      engine: arxiv
+      shortcut: ax
+      use_request_args: true
+      disabled: false
+      weight: 7
+
+server:
+  port: 8080
+  bind_address: "0.0.0.0"
+  secret_key: "change-me-in-production-searxng"
+  limiter: true
+  image_proxy: true
+  default_http_headers:
+    User-Agent: "ApexSearch/0.1 (+https://github.com/yourorg/apex-search)"
+
+redis:
+  url: "redis://redis:6379/1"
+
+ui:
+  static_use_hash: true
+  theme: simple
+  center_alignment: false
+
+branding:
+  new_issue_url: "https://github.com/yourorg/apex-search/issues"
+  docs_url: "https://github.com/yourorg/apex-search/docs"
+  public_instances: []

@@ -1,0 +1,160 @@
+version: '3.8'
+
+services:
+  # PostgreSQL with pgvector
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: apex
+      POSTGRES_PASSWORD: apex
+      POSTGRES_DB: apex
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U apex"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  # Redis for cache and queue
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # SearXNG meta-search engine
+  searxng:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.searxng
+    environment:
+      SEARXNG_SETTINGS_PATH: /etc/searxng/settings.yml
+    ports:
+      - "8080:8080"
+    volumes:
+      - searxng_data:/etc/searxng
+    depends_on:
+      - redis
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Apex Search Gateway
+  gateway:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.gateway
+    environment:
+      APEX_DATABASE_URL: postgresql+asyncpg://apex:apex@postgres:5432/apex
+      APEX_REDIS_URL: redis://redis:6379/0
+      APEX_SEARXNG_URL: http://searxng:8080
+      APEX_SIGNING_KEY: ${APEX_SIGNING_KEY:-change-me-in-production}
+      APEX_EMBED_MODEL: jinaai/jina-colbert-v2
+      APEX_RERANK_MODEL: cross-encoder/ms-marco-MiniLM-L6-v2
+      APEX_CLIP_MODEL: openai/clip-vit-base-patch32
+      APEX_DEVICE: auto
+      APEX_LOG_LEVEL: INFO
+      # Optional API keys for fallback providers
+      APEX_TAVILY_KEY: ${TAVILY_API_KEY:-}
+      APEX_EXA_KEY: ${EXA_API_KEY:-}
+      APEX_JINA_KEY: ${JINA_API_KEY:-}
+      APEX_PROXIFY_URL: ${PROXIFY_URL:-}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      searxng:
+        condition: service_healthy
+    volumes:
+      - index_data:/data/index
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 2G
+
+  # Apex Search Worker (crawler/extractor)
+  worker:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.worker
+    environment:
+      APEX_DATABASE_URL: postgresql+asyncpg://apex:apex@postgres:5432/apex
+      APEX_REDIS_URL: redis://redis:6379/0
+      APEX_CRAWLER_ENABLED: "true"
+      APEX_CRAWLER_MAX_DEPTH: 3
+      APEX_CRAWLER_MAX_PAGES: 100
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - index_data:/data/index
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 1G
+
+  # Prometheus for metrics
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+
+  # Grafana for dashboards
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_INSTALL_PLUGINS: grafana-piechart-panel
+    volumes:
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+volumes:
+  postgres_data:
+  redis_data:
+  searxng_data:
+  index_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  default:
+    name: apex-search-network

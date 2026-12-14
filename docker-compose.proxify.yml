@@ -1,0 +1,33 @@
+version: '3.8'
+
+services:
+  # Proxify gateway for Google search
+  proxify:
+    image: ghcr.io/mr-ds-ml-85/proxify:latest
+    environment:
+      PROXIFY_PORT: 8081
+      PROXIFY_BROWSER: chromium
+      PROXIFY_CAPTCHA_SOLVER: "none"  # Opt out of captcha solving
+      PROXIFY_CHALLENGE_AS_FAILURE: "true"
+    ports:
+      - "8081:8081"
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 1G
+
+  # Update gateway to use Proxify
+  gateway:
+    environment:
+      APEX_PROXIFY_URL: http://proxify:8081
+      APEX_PROXIFY_ENABLED: "true"
+    depends_on:
+      proxify:
+        condition: service_started
+
+networks:
+  default:
+    external: true
+    name: apex-search-network

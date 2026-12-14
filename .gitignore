@@ -1,0 +1,91 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Docker
+docker-compose.override.yml
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Test artifacts
+.coverage
+htmlcov/
+.pytest_cache/
+.tox/
+
+# Type checking
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Ruff
+.ruff_cache/
+
+# UV
+.uv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Data
+data/
+index_data/
+*.parquet
+*.arrow
+
+# Model weights
+*.bin
+*.safetensors
+model_cache/
+
+# Secrets
+*.key
+*.pem
+*.crt
+secrets.yaml
+
+# Local development
+.env.local
+.env.*.local
+
+# Terraform
+*.tfstate
+*.tfstate.*
+
+# Backup files
+*.bak
+*.backup

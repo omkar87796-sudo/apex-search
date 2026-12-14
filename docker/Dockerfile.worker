@@ -1,0 +1,28 @@
+# Apex Search Worker Dockerfile (for crawler/extractor)
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libpq-dev \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python dependencies
+COPY pyproject.toml .
+RUN pip install --no-cache-dir -e ".[dev]"
+
+# Install Playwright for JS rendering
+RUN playwright install-deps chromium && playwright install chromium
+
+# Copy application code
+COPY apex_search/ ./apex_search/
+
+# Create non-root user
+RUN useradd -m -u 1000 apex && chown -R apex:apex /app
+USER apex
+
+# Run worker
+CMD ["python", "-m", "apex_search.worker"]

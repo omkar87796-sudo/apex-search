@@ -1,6 +1,6 @@
 # Apex Search
 
-> **The Ultimate Open-Source AI Search Engine** — Combining Exa's neural index, Tavily's agent-ready API, and Unsearch's verifiable citations into one self-hosted, free, production-grade search platform.
+> **The Ultimate Open-Source AI Search Engine** — Pure self-hosted, zero external dependencies. Neural search (ColBERT + HNSW), deep research (local LLM), extract/crawl/map, verifiable citations — all in one Docker stack.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
@@ -14,15 +14,16 @@
 | Feature | Exa.ai | Tavily | **Apex Search** |
 |---------|--------|--------|-----------------|
 | **Neural Index** | ✅ Proprietary | ❌ | ✅ **Own ColBERT + HNSW** |
-| **Deep Research** | ✅ Paid | ✅ Paid | ✅ **Free, local** |
+| **Deep Research** | ✅ Paid | ✅ Paid | ✅ **Free, local (Ollama)** |
 | **Extract/Crawl/Map** | ❌ | ✅ Paid | ✅ **Free, local** |
 | **Verifiable Citations** | ❌ | ❌ | ✅ **WACZ-signed** |
-| **Image/Multimodal** | Limited | ❌ | ✅ **CLIP + Google Images** |
+| **Image/Multimodal** | Limited | ❌ | ✅ **CLIP (local)** |
 | **MCP Server** | ✅ Hosted | ✅ Hosted | ✅ **Local stdio/SSE** |
-| **Multi-provider Fallback** | ❌ | ❌ | ✅ **SearXNG→Tavily→Exa→Jina** |
+| **External Dependencies** | Vendor APIs | Vendor APIs | **ZERO** |
 | **Cost** | $7-12/1k | $5-8/1k | **$0 (self-hosted)** |
 | **Privacy** | Vendor sees queries | Vendor sees queries | **Your infra only** |
 | **Rate Limits** | Plan caps | 100-1500/min | **Your quotas** |
+| **API Keys Required** | Yes | Yes | **NONE** |
 
 ---
 
@@ -39,20 +40,18 @@
 │         ▼               ▼               ▼               ▼                   │
 │  ┌─────────────────────────────────────────────────────────────────────┐   │
 │  │                    ORCHESTRATION LAYER                              │   │
-│  │  Query Planning → Provider Routing → Fusion → Rerank → Citations   │   │
+│  │  Query Planning → Local Search → Fusion → Rerank → Citations       │   │
 │  └─────────────────────────────────────────────────────────────────────┘   │
 │         │               │               │               │                   │
 │         ▼               ▼               ▼               ▼                   │
-│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐           │
-│  │ LOCAL INDEX │ │  SEARXNG    │ │   TAVILY    │ │    EXA      │  (more)   │
-│  │ (PostgreSQL │ │  (Meta-     │ │   (API)     │ │   (API)     │           │
-│  │  FTS+Vec)   │ │   search)   │ │             │ │             │           │
-│  └──────┬──────┘ └──────┬──────┘ └──────┬──────┘ └──────┬──────┘           │
-│         │               │               │               │                   │
-│         ▼               ▼               ▼               ▼                   │
 │  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │                    PERSISTENCE LAYER                                │   │
-│  │  PostgreSQL + pgvector (HNSW)  │  Redis (cache/queue)  │  R2 (snapshots) │
+│  │                    LOCAL STACK (Zero External APIs)                │   │
+│  │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐             │   │
+│  │  │ PostgreSQL   │  │    Redis     │  │    Ollama    │             │   │
+│  │  │ + pgvector   │  │  (cache/     │  │  (local LLM  │             │   │
+│  │  │ (BM25 +      │  │   queue)    │  │   for deep   │             │   │
+│  │  │  ColBERT)    │  │              │  │   research)  │             │   │
+│  │  └──────────────┘  └──────────────┘  └──────────────┘             │   │
 │  └─────────────────────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -61,7 +60,7 @@
 
 ## ✨ Features
 
-### 🧠 **Neural Search (Exa-beating)**
+### 🧠 **Neural Search (Exa-beating, fully local)**
 - **ColBERT v2 late-interaction** retrieval with MaxSim scoring
 - **HNSW vector index** on pgvector — billions of vectors, <100ms latency
 - **Hybrid BM25 + neural** with Reciprocal Rank Fusion (RRF)
@@ -69,43 +68,36 @@
 - **Matryoshka embeddings** — 256-dim prefixes, 20x memory savings
 - **Per-language FTS** — english + simple config for 50+ languages
 
-### 🔍 **Multi-Provider Live Fallback (Tavily-beating)**
-```
-SearXNG (70+ engines) → Tavily (free tier) → Exa (MCP) → Jina AI → Google (Proxify)
-     ↓                    ↓                   ↓            ↓            ↓
-  Self-hosted          1k free/mo        Your key      Free tier    Self-hosted
-  No API keys          No key needed     Optional      Optional     Optional
-```
-
-- **Automatic failover** with cooldown — never pays every dead upstream's timeout
-- **Live results → index → recrawl** — learns from every query
-- **Deduplicated** — once per page per response, never over crawled pages
+### 🔍 **Pure Local Search (Zero External APIs)**
+- **No SearXNG, no Tavily, no Exa, no Jina, no Google** — completely self-contained
+- **Built-in crawler** grows your index automatically (recursive, respects robots.txt)
+- **Semantic cache** — rephrased queries hit cache (~18s → ~10ms)
 - **Search operators** — `site:`, `-site:`, `filetype:`, quotes, `OR`
 
-### 📚 **Deep Research (Exa Deep + Tavily Research)**
+### 📚 **Deep Research (Exa Deep + Tavily Research, fully local)**
 - **Iterative research loop**: plan → search → inspect → refine → synthesize
+- **Local LLM via Ollama** for planning and synthesis (llama3.2:3b default)
 - **Structured outputs** via JSON Schema (`outputSchema`)
 - **Grounded citations** at field level
-- **Multi-agent coordination** for parallel sub-questions
 - **Modes**: `deep-lite` (~4s), `deep` (4-15s), `deep-reasoning` (12-40s)
 
-### 📄 **Extract / Crawl / Map (Tavily-compatible)**
-- **Extract**: Clean markdown/text from URLs, JS-rendered via headless browser
+### 📄 **Extract / Crawl / Map (Tavily-compatible, fully local)**
+- **Extract**: Clean markdown/text from URLs, JS-rendered via headless browser (Playwright)
 - **Crawl**: Recursive site traversal, depth/breadth control, custom instructions
 - **Map**: Lightweight sitemap discovery without scraping
 - **Query-focused extraction** — rerank chunks by relevance to your query
 
 ### ✅ **Verifiable Citations (Unsearch-inspired)**
 - **Signed citation envelopes** (HMAC-SHA256, WACZ-aligned)
-- **Content-addressable snapshots** in R2/local storage
+- **Content-addressable snapshots** in local storage
 - **Claim verification** — span-level evidence with confidence scores
 - **Citation diff** — detect content drift over time
 - **Per-API-key audit logs** — EU AI Act Article 12 ready
 
-### 🖼️ **Multimodal Search**
+### 🖼️ **Multimodal Search (Local)**
 - **CLIP text→image** and **image→image** search
-- **Google Images** via Proxify gateway
 - **ColPali** for document image retrieval
+- All models run locally via transformers
 
 ### 🔌 **MCP Server (stdio + SSE + Streamable HTTP)**
 ```bash
@@ -116,7 +108,7 @@ Tools: `web_search`, `extract`, `crawl`, `map`, `research`, `verify_claim`, `fin
 
 ### 🐳 **One-Command Deploy**
 ```bash
-git clone https://github.com/yourorg/apex-search
+git clone https://github.com/omkar87796-sudo/apex-search
 cd apex-search
 docker compose up -d
 # Search API: http://localhost:8000
@@ -129,27 +121,21 @@ docker compose up -d
 
 ### Prerequisites
 - Docker + Docker Compose
-- 8GB+ RAM (16GB recommended for full index)
+- 8GB+ RAM (16GB recommended for full index + Ollama)
 - Optional: NVIDIA GPU for faster embeddings/reranking
 
 ### 1. Clone & Configure
 ```bash
-git clone https://github.com/yourorg/apex-search
+git clone https://github.com/omkar87796-sudo/apex-search
 cd apex-search
 cp .env.example .env
-# Edit .env with your API keys (optional — all have free tiers)
+# Edit .env if needed (signing key, etc.) — works out of the box
 ```
 
 ### 2. Start the Stack
 ```bash
-# Minimal (local index only, no SearXNG)
-docker compose -f docker-compose.minimal.yml up -d
-
-# Full stack (local index + SearXNG fallback + crawler)
 docker compose up -d
-
-# With Google/Proxify (requires Proxify gateway)
-docker compose -f docker-compose.yml -f docker-compose.proxify.yml up -d
+# This starts: PostgreSQL+pgvector, Redis, Ollama (llama3.2:3b), Gateway, Worker, Prometheus, Grafana
 ```
 
 ### 3. Ingest Initial Index (Optional — for neural search)
@@ -194,14 +180,14 @@ results = exa.search("AI search engine architecture", num_results=5)
 ```json
 {
   "query": "string",
-  "type": "auto|fast|instant|deep-lite|deep|deep-reasoning",
+  "type": "auto|fast|instant|deep-lite|deep|deep-reasoning|keyword|neural|hybrid",
   "numResults": 10,
   "contents": {"highlights": true, "maxCharacters": 4000, "text": false, "summary": false},
   "includeDomains": ["example.com"],
   "excludeDomains": ["spam.com"],
   "startPublishedDate": "2024-01-01",
   "endPublishedDate": "2024-12-31",
-  "category": "news|company|research|github|academic",
+  "category": "news|company|research|github|academic|general",
   "outputSchema": {"type": "object", "properties": {...}}
 }
 ```
@@ -238,7 +224,7 @@ results = exa.search("AI search engine architecture", num_results=5)
 {"url": "https://example.com", "instructions": "find all blog posts"}
 ```
 
-### `POST /research` — Exa Deep + Tavily Research
+### `POST /research` — Exa Deep + Tavily Research (local)
 ```json
 {
   "query": "comprehensive analysis of RAG architectures",
@@ -267,20 +253,18 @@ All via environment variables (`.env`) or `config.yaml`:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `APEX_DATABASE_URL` | `postgresql+asyncpg://apex:apex@localhost:5432/apex` | PostgreSQL + pgvector |
+| `APEX_REDIS_URL` | `redis://localhost:6379/0` | Cache & queue |
 | `APEX_INDEX_PATH` | `/data/index` | Local index storage |
-| `APEX_DATABASE_URL` | `postgresql://...` | PostgreSQL + pgvector |
-| `APEX_REDIS_URL` | `redis://...` | Cache & queue |
-| `APEX_SEARXNG_URL` | `http://searxng:8080` | SearXNG instance |
-| `APEX_TAVILY_KEY` | — | Tavily API key (free tier) |
-| `APEX_EXA_KEY` | — | Exa API key (for MCP fallback) |
-| `APEX_JINA_KEY` | — | Jina AI API key |
-| `APEX_PROXIFY_URL` | — | Proxify gateway for Google |
-| `APEX_RERANK_MODEL` | `cross-encoder/ms-marco-MiniLM-L6-v2` | Reranker model |
 | `APEX_EMBED_MODEL` | `jinaai/jina-colbert-v2` | ColBERT embedding model |
+| `APEX_RERANK_MODEL` | `cross-encoder/ms-marco-MiniLM-L6-v2` | Reranker model |
 | `APEX_CLIP_MODEL` | `openai/clip-vit-base-patch32` | Image search model |
+| `APEX_DEVICE` | `auto` | `cpu`, `mps`, `cuda` |
+| `APEX_RESEARCH_LLM_BACKEND` | `ollama` | `ollama`, `local`, `openai-compatible` |
+| `APEX_RESEARCH_OLLAMA_URL` | `http://localhost:11434` | Ollama endpoint |
+| `APEX_RESEARCH_OLLAMA_MODEL` | `llama3.2:3b` | Local LLM model |
 | `APEX_SIGNING_KEY` | **required** | HMAC key for citation envelopes |
-| `APEX_R2_BUCKET` | — | R2 bucket for snapshots |
-| `APEX_LOG_LEVEL` | `INFO` | Logging level |
+| `APEX_MCP_TRANSPORT` | `stdio` | `stdio`, `sse`, `streamable-http` |
 
 ---
 
@@ -300,32 +284,19 @@ apex-search/
 │   │   ├── hybrid_search.py    # BM25 + neural + RRF
 │   │   ├── rerank.py           # Cross-encoder reranking
 │   │   ├── colbert.py          # ColBERT late-interaction
-│   │   ├── fallback.py         # Multi-provider cascade
+│   │   ├── fallback.py         # Pure local search (no external)
 │   │   ├── citation.py         # Signed envelopes + snapshots
-│   │   ├── deep_research.py    # Iterative research loop
+│   │   ├── deep_research.py    # Iterative research loop (Ollama)
 │   │   └── extractor.py        # Content extraction (HTML, JS, PDF)
-│   ├── providers/
-│   │   ├── searxng.py          # SearXNG client
-│   │   ├── tavily.py           # Tavily API client
-│   │   ├── exa.py              # Exa API / MCP client
-│   │   ├── jina.py             # Jina AI client
-│   │   └── proxify.py          # Proxify/Google client
 │   ├── models/                  # Pydantic schemas
 │   └── cli.py                   # CLI commands (ingest, serve, mcp)
 ├── docker/
 │   ├── Dockerfile.gateway       # FastAPI gateway
 │   ├── Dockerfile.worker        # Crawler/extractor worker
-│   ├── Dockerfile.searxng       # SearXNG with custom config
-│   └── Dockerfile.proxify       # Proxify gateway (optional)
 ├── eval/                        # Evaluation suite
-│   ├── run_eval.py             # Known-item retrieval
-│   ├── relevance.py            # LLM-graded relevance
-│   └── queries.txt             # Test queries
 ├── docs/                        # Documentation
 ├── scripts/                     # Operational scripts
-├── docker-compose.yml           # Full stack
-├── docker-compose.minimal.yml   # Gateway + Postgres + Redis only
-├── docker-compose.proxify.yml   # Proxify overlay
+├── docker-compose.yml           # Full stack (Postgres, Redis, Ollama, Gateway, Worker, Prometheus, Grafana)
 ├── pyproject.toml
 ├── .env.example
 ├── LICENSE (MIT)
@@ -383,7 +354,7 @@ docker compose build
 We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Good first issues:
-- Add a new search provider (Brave, Serper, Bing)
+- Add more local LLM backends (vLLM, llama.cpp)
 - Improve test coverage on `core/` (target 80%)
 - Build LangGraph / Haystack / DSPy integrations
 - Add more outputSchema examples
@@ -405,18 +376,17 @@ Built on the shoulders of giants:
 - **Tavily** — agent-ready API design
 - **Unsearch** — verifiable citation primitives
 - **Seeker** — FineWeb-Edu + ColBERT pipeline
-- **SearchOS** — federated fallback + crawler design
+- **SearchOS** — crawler design
 - **Jina AI** — ColBERT v2, CLIP, rerankers
 - **Stanford Future Data** — ColBERT / PLAID research
-- **SearXNG** — meta-search foundation
+- **Ollama** — local LLM runtime
 
 ---
 
 ## 📞 Support
 
-- **Issues**: [GitHub Issues](https://github.com/yourorg/apex-search/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/yourorg/apex-search/discussions)
-- **Docs**: [docs.apex-search.dev](https://docs.apex-search.dev)
+- **Issues**: [GitHub Issues](https://github.com/omkar87796-sudo/apex-search/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/omkar87796-sudo/apex-search/discussions)
 
 ---
 

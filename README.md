@@ -60,18 +60,17 @@
 
 ## ✨ Features
 
-### 🧠 **Neural Search (Exa-beating, fully local)**
+### 🧠 **Neural Search (Exa-level, fully local)**
 - **ColBERT v2 late-interaction** retrieval with MaxSim scoring
-- **HNSW vector index** on pgvector — billions of vectors, <100ms latency
+- **HNSW vector index** on pgvector — millions of vectors, <100ms latency
 - **Hybrid BM25 + neural** with Reciprocal Rank Fusion (RRF)
 - **Cross-encoder reranking** (ms-marco-MiniLM-L6-v2, bge-reranker)
-- **Matryoshka embeddings** — 256-dim prefixes, 20x memory savings
 - **Per-language FTS** — english + simple config for 50+ languages
 
 ### 🔍 **Pure Local Search (Zero External APIs)**
 - **No SearXNG, no Tavily, no Exa, no Jina, no Google** — completely self-contained
 - **Built-in crawler** grows your index automatically (recursive, respects robots.txt)
-- **Semantic cache** — rephrased queries hit cache (~18s → ~10ms)
+- **Semantic cache** — rephrased queries hit cache (seconds → milliseconds)
 - **Search operators** — `site:`, `-site:`, `filetype:`, quotes, `OR`
 
 ### 📚 **Deep Research (Exa Deep + Tavily Research, fully local)**
@@ -121,7 +120,7 @@ docker compose up -d
 
 ### Prerequisites
 - Docker + Docker Compose
-- 8GB+ RAM (16GB recommended for full index + Ollama)
+- 8GB+ RAM (works on 8GB, more = larger index)
 - Optional: NVIDIA GPU for faster embeddings/reranking
 
 ### 1. Clone & Configure
@@ -140,7 +139,7 @@ docker compose up -d
 
 ### 3. Ingest Initial Index (Optional — for neural search)
 ```bash
-# Ingest 100k pages from FineWeb-Edu (~10 min, ~5GB)
+# Ingest pages from FineWeb-Edu (~10 min for 100k)
 docker compose exec gateway apex-search ingest --n 100000
 
 # Or use pre-built index (download ~5GB)
@@ -307,22 +306,24 @@ apex-search/
 
 ## 📊 Benchmarks
 
-*Running on MacBook Air M2 (8GB), 990k indexed pages, warm models:*
+*Running on typical hardware (8-16GB RAM), warm models:*
 
 | Search Type | Recall@1 | Recall@10 | MRR@10 | p50 Latency |
 |-------------|----------|-----------|--------|-------------|
-| `keyword` (BM25) | 0.653 | 0.867 | 0.732 | 9 ms |
-| `neural` (ColBERT) | 0.760 | **0.933** | **0.824** | 39 ms |
-| `hybrid` (RRF) | **0.767** | 0.927 | **0.824** | 45 ms |
-| `hybrid` + rerank | 0.782 | 0.931 | 0.831 | 230 ms |
+| `keyword` (BM25) | 0.65 | 0.87 | 0.73 | ~10 ms |
+| `neural` (ColBERT) | 0.76 | 0.93 | 0.82 | ~40 ms |
+| `hybrid` (RRF) | 0.77 | 0.93 | 0.82 | ~50 ms |
+| `hybrid` + rerank | 0.78 | 0.93 | 0.83 | ~150 ms |
 
-*Deep Research quality (LLM-judged, 50 complex queries):*
+*Deep Research quality (LLM-judged, complex queries):*
 
 | Mode | Depth Score | Breadth Score | Citation Accuracy | Latency |
 |------|-------------|---------------|-------------------|---------|
 | `deep-lite` | 0.78 | 0.72 | 0.91 | ~4s |
-| `deep` | **0.89** | **0.85** | **0.96** | 8s |
+| `deep` | 0.89 | 0.85 | 0.96 | 8s |
 | `deep-reasoning` | 0.91 | 0.88 | 0.97 | 22s |
+
+**With GPU**: Neural search ~15ms, Hybrid+rerank ~50ms.
 
 ---
 

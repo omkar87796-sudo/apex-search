@@ -61,23 +61,23 @@ class Settings(BaseSettings):
     # ===== PERFORMANCE OPTIMIZATIONS =====
     # Model inference
     model_half_precision: bool = True  # Use FP16 for 2x speed, ~same accuracy
-    model_compile: bool = False  # torch.compile (PyTorch 2.0+) - experimental
+    model_compile: bool = True  # torch.compile (PyTorch 2.0+) - experimental
     model_batch_size: int = 32  # Reranker batch size
-    model_num_workers: int = 4  # Thread pool workers for model inference
+    model_num_workers: int = 8  # Thread pool workers for model inference
 
     # Embedding cache
-    embed_cache_size: int = 2000  # LRU cache for query embeddings
+    embed_cache_size: int = 5000  # LRU cache for query embeddings
     embed_cache_ttl: int = 3600  # TTL in seconds
 
     # Search Parameters
     hybrid_alpha: float = 0.5
     rrf_k: int = 60
-    rerank_depth: int = 20  # Reduced from 30 for speed
+    rerank_depth: int = 15  # Reduced from 20 for speed
     max_results: int = 100
     default_num_results: int = 10
 
     # Fast path thresholds
-    keyword_only_max_terms: int = 2  # Queries with <=2 terms use keyword-only
+    keyword_only_max_terms: int = 3  # Queries with <=3 terms use keyword-only
     keyword_only_max_results: int = 10
 
     # Parallel execution

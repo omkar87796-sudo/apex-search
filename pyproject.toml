@@ -1,7 +1,7 @@
 [project]
 name = "apex-search"
 version = "0.1.0"
-description = "The Ultimate Open-Source AI Search Engine — Exa + Tavily + Unsearch combined"
+description = "The Ultimate Open-Source AI Search Engine — Pure Self-Hosted, Zero Dependencies"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.11"
@@ -9,7 +9,7 @@ authors = [
     {name = "Apex Search Contributors", email = "apex-search@github.com"}
 ]
 keywords = [
-    "search", "ai", "neural", "colbert", "rag", "mcp", "exa", "tavily", "self-hosted"
+    "search", "ai", "neural", "colbert", "rag", "mcp", "self-hosted", "local-llm"
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -60,9 +60,6 @@ dependencies = [
     # Image Search (CLIP)
     "open-clip-torch>=2.26.0",
 
-    # SearXNG Client
-    "searxng-client>=0.1.0",
-
     # Configuration
     "python-dotenv>=1.0.0",
     "yaml>=0.2.0",
@@ -79,6 +76,10 @@ dependencies = [
 
     # MCP
     "mcp>=1.0.0",
+
+    # Performance
+    "uvloop>=0.21.0",
+    "httptools>=0.6.0",
 ]
 
 [project.optional-dependencies]

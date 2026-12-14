@@ -1,4 +1,4 @@
-# Apex Search Gateway Dockerfile
+# Apex Search Gateway Dockerfile - OPTIMIZED
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -10,15 +10,59 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies
+# Install Python dependencies with optimizations
 COPY pyproject.toml .
-RUN pip install --no-cache-dir -e ".[dev]"
+RUN pip install --no-cache-dir -e ".[dev]" \
+    && pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
 
 # Install Playwright for JS rendering
 RUN playwright install-deps chromium && playwright install chromium
 
 # Copy application code
 COPY apex_search/ ./apex_search/
+
+# Create startup script for model warmup
+RUN cat > /app/startup.sh << 'EOF'
+#!/bin/bash
+set -e
+
+echo "Warming up models..."
+python -c "
+import os
+os.environ['TOKENIZERS_PARALLELISM'] = 'false'
+from sentence_transformers import SentenceTransformer, CrossEncoder
+
+embed_model = os.getenv('APEX_EMBED_MODEL', 'jinaai/jina-colbert-v2')
+rerank_model = os.getenv('APEX_RERANK_MODEL', 'cross-encoder/ms-marco-MiniLM-L6-v2')
+device = os.getenv('APEX_DEVICE', 'cpu')
+half = os.getenv('APEX_MODEL_HALF_PRECISION', 'true').lower() == 'true'
+
+print(f'Loading embedder: {embed_model} on {device}...')
+embedder = SentenceTransformer(embed_model, device=device, trust_remote_code=True)
+if half and device != 'cpu':
+    embedder.half()
+embedder.encode('warmup query', convert_to_tensor=False, show_progress_bar=False)
+print('Embedder ready')
+
+print(f'Loading reranker: {rerank_model} on {device}...')
+reranker = CrossEncoder(rerank_model, device=device, max_length=512)
+reranker.predict([['warmup', 'warmup text']], show_progress_bar=False)
+print('Reranker ready')
+
+print('All models warmed up!')
+"
+echo "Starting server..."
+exec uvicorn apex_search.main:app \
+    --host 0.0.0.0 \
+    --port 8000 \
+    --workers 1 \
+    --loop uvloop \
+    --http httptools \
+    --limit-concurrency 1000 \
+    --limit-max-requests 10000 \
+    --timeout-keep-alive 30
+EOF
+chmod +x /app/startup.sh
 
 # Create non-root user
 RUN useradd -m -u 1000 apex && chown -R apex:apex /app
@@ -28,8 +72,8 @@ USER apex
 EXPOSE 8000
 
 # Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD curl -f http://localhost:8000/health || exit 1
 
 # Run
-CMD ["uvicorn", "apex_search.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["/app/startup.sh"]

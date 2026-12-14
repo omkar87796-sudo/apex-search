@@ -1,4 +1,4 @@
-"""Apex Search Configuration - Pure Self-Hosted, Zero External Dependencies"""
+"""Apex Search Configuration - Pure Self-Hosted, Zero External Dependencies (Optimized)"""
 from functools import lru_cache
 from typing import Optional
 from pydantic import Field
@@ -29,15 +29,15 @@ class Settings(BaseSettings):
         default="postgresql+asyncpg://apex:apex@localhost:5432/apex",
         validation_alias="APEX_DATABASE_URL"
     )
-    database_pool_size: int = 10
-    database_max_overflow: int = 20
+    database_pool_size: int = 20
+    database_max_overflow: int = 40
 
     # Redis for cache/queue
     redis_url: str = Field(
         default="redis://localhost:6379/0",
         validation_alias="APEX_REDIS_URL"
     )
-    redis_max_connections: int = 50
+    redis_max_connections: int = 100
 
     # Local Index (ONLY local - no external APIs)
     index_path: str = Field(
@@ -58,12 +58,34 @@ class Settings(BaseSettings):
     )
     device: str = "auto"  # auto, cpu, mps, cuda
 
+    # ===== PERFORMANCE OPTIMIZATIONS =====
+    # Model inference
+    model_half_precision: bool = True  # Use FP16 for 2x speed, ~same accuracy
+    model_compile: bool = False  # torch.compile (PyTorch 2.0+) - experimental
+    model_batch_size: int = 32  # Reranker batch size
+    model_num_workers: int = 4  # Thread pool workers for model inference
+
+    # Embedding cache
+    embed_cache_size: int = 2000  # LRU cache for query embeddings
+    embed_cache_ttl: int = 3600  # TTL in seconds
+
     # Search Parameters
     hybrid_alpha: float = 0.5
     rrf_k: int = 60
-    rerank_depth: int = 30
+    rerank_depth: int = 20  # Reduced from 30 for speed
     max_results: int = 100
     default_num_results: int = 10
+
+    # Fast path thresholds
+    keyword_only_max_terms: int = 2  # Queries with <=2 terms use keyword-only
+    keyword_only_max_results: int = 10
+
+    # Parallel execution
+    parallel_bm25_vector: bool = True
+    parallel_rerank: bool = True
+
+    # Connection pooling
+    db_stmt_cache_size: int = 100  # Prepared statement cache
 
     # Crawler (built-in, no external dependencies)
     crawler_enabled: bool = True

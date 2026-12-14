@@ -1,7 +1,7 @@
 version: '3.8'
 
 services:
-  # PostgreSQL with pgvector
+  # PostgreSQL with pgvector - OPTIMIZED
   postgres:
     image: pgvector/pgvector:pg16
     environment:
@@ -20,9 +20,25 @@ services:
     deploy:
       resources:
         limits:
+          memory: 4G
+        reservations:
           memory: 2G
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=1GB"
+      - "-c"
+      - "effective_cache_size=3GB"
+      - "-c"
+      - "maintenance_work_mem=512MB"
+      - "-c"
+      - "work_mem=64MB"
+      - "-c"
+      - "max_connections=200"
+      - "-c"
+      - "random_page_cost=1.1"  # SSD optimized
 
-  # Redis for cache and queue
+  # Redis for cache and queue - OPTIMIZED
   redis:
     image: redis:7-alpine
     volumes:
@@ -34,8 +50,16 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    command:
+      - "redis-server"
+      - "--maxmemory"
+      - "2gb"
+      - "--maxmemory-policy"
+      - "allkeys-lru"
+      - "--tcp-backlog"
+      - "65535"
 
-  # Apex Search Gateway
+  # Apex Search Gateway - OPTIMIZED
   gateway:
     build:
       context: ..
@@ -52,6 +76,18 @@ services:
       APEX_RESEARCH_LLM_BACKEND: ollama
       APEX_RESEARCH_OLLAMA_URL: http://ollama:11434
       APEX_RESEARCH_OLLAMA_MODEL: llama3.2:3b
+      # Performance optimizations
+      APEX_MODEL_HALF_PRECISION: "true"
+      APEX_MODEL_BATCH_SIZE: "32"
+      APEX_MODEL_NUM_WORKERS: "4"
+      APEX_EMBED_CACHE_SIZE: "2000"
+      APEX_RERANK_DEPTH: "20"
+      APEX_KEYWORD_ONLY_MAX_TERMS: "2"
+      APEX_PARALLEL_BM25_VECTOR: "true"
+      APEX_PARALLEL_RERANK: "true"
+      APEX_DATABASE_POOL_SIZE: "20"
+      APEX_DATABASE_MAX_OVERFLOW: "40"
+      APEX_REDIS_MAX_CONNECTIONS: "100"
     ports:
       - "8000:8000"
     depends_on:
@@ -66,9 +102,17 @@ services:
     deploy:
       resources:
         limits:
-          memory: 4G
+          memory: 8G
         reservations:
-          memory: 2G
+          memory: 4G
+    # Uncomment for GPU support (requires nvidia-container-toolkit)
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
 
   # Apex Search Worker (crawler/extractor)
   worker:
@@ -111,9 +155,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 4G
+          memory: 6G
         reservations:
-          memory: 2G
+          memory: 3G
 
   # Prometheus for metrics
   prometheus:
